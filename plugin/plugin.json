@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "panel",
+  "name": "Digital Time Map",
+  "id": "digital-time-panel",
+  "info": {
+    "keywords": ["panel", "time", "personal analytics"],
+    "description": "Displays hourly personal digital activity without treating missing data as zero.",
+    "author": {
+      "name": "Student"
+    },
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "links": [],
+    "screenshots": [],
+    "version": "0.1.1",
+    "updated": "2026-12-08"
+  },
+  "dependencies": {
+    "grafanaDependency": ">=12.0.0",
+    "plugins": []
+  }
+}

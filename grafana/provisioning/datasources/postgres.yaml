@@ -1,0 +1,18 @@
+apiVersion: 1
+
+datasources:
+  - name: Digital Time PostgreSQL
+    uid: digital-time-postgres
+    type: postgres
+    access: proxy
+    url: db:5432
+    user: grafana_reader
+    isDefault: true
+    editable: false
+    secureJsonData:
+      password: ${GF_DATASOURCE_PASSWORD}
+    jsonData:
+      database: digital_time
+      postgresVersion: 1700
+      sslmode: disable
+      timescaledb: false

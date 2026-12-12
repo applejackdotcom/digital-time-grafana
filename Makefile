@@ -1,0 +1,68 @@
+.PHONY: install-plugin build-plugin typecheck-plugin up down status test scan migrate import-calendar sync-github openrouter-meta weather-history spotify-auth sync-spotify import-spotify-history import-mac-power-log daily-refresh install-daily-refresh uninstall-daily-refresh
+
+START_DATE ?= 2025-01-01
+END_DATE ?= $(shell date +%F)
+
+install-plugin:
+	cd plugin && npm install
+
+build-plugin:
+	cd plugin && npm run build
+
+typecheck-plugin:
+	cd plugin && npm run typecheck
+
+up: build-plugin
+	docker compose up -d
+
+down:
+	docker compose down
+
+status:
+	docker compose ps
+
+test:
+	python3 -m unittest discover -s tests -v
+
+scan:
+	python3 scripts/secret_scan.py
+
+migrate:
+	docker compose exec -T db psql -U digital_time -d digital_time -v ON_ERROR_STOP=1 < database/init/10-schema.sql
+	docker compose exec -T db psql -U digital_time -d digital_time -v ON_ERROR_STOP=1 < database/init/20-synthetic-demo.sql
+
+import-calendar:
+	@test -n "$(CALENDAR_ICS_PATH)" || (echo 'Set CALENDAR_ICS_PATH to the ICS file path.' && exit 2)
+	docker compose --profile tools run --build --rm -v "$(CALENDAR_ICS_PATH):/input/calendar.ics:ro" collector import-calendar /input/calendar.ics --start-date "$(START_DATE)" --end-date "$(END_DATE)"
+
+sync-github:
+	docker compose --profile tools run --build --rm collector sync-github --start-date "$(START_DATE)" --end-date "$(END_DATE)"
+
+openrouter-meta:
+	docker compose --profile tools run --build --rm collector openrouter-meta
+
+weather-history:
+	docker compose --profile tools run --build --rm collector weather-history --start-date "$(START_DATE)" --end-date "$(END_DATE)"
+
+spotify-auth:
+	python3 -m collector spotify-auth
+
+sync-spotify:
+	docker compose --profile tools run --build --rm collector sync-spotify
+
+import-spotify-history:
+	@test -n "$(SPOTIFY_HISTORY_ZIP)" || (echo 'Set SPOTIFY_HISTORY_ZIP to the Spotify export ZIP.' && exit 2)
+	docker compose --profile tools run --build --rm -v "$(SPOTIFY_HISTORY_ZIP):/input/spotify-history.zip:ro" collector import-spotify-history /input/spotify-history.zip --start-date "$(START_DATE)"
+
+import-mac-power-log:
+	@command -v pmset >/dev/null 2>&1 || (echo 'pmset is available only on macOS.' && exit 2)
+	pmset -g log | docker compose --profile tools run --build --rm -T collector import-mac-power-log -
+
+daily-refresh:
+	./scripts/daily-refresh.sh
+
+install-daily-refresh:
+	./scripts/manage-daily-refresh-launchd.sh install
+
+uninstall-daily-refresh:
+	./scripts/manage-daily-refresh-launchd.sh uninstall

@@ -1,0 +1,38 @@
+# Mimari
+
+## Seçilen MVP mimarisi
+
+```text
+ICS / CSV / HTTP APIs
+        │  Python collectors (allow-list normalization, retries, pagination)
+        ▼
+PostgreSQL (local Docker volume; UTC; idempotent keys; source coverage)
+        │  SQL view performs hourly aggregation and known-coverage checks
+        ▼
+Grafana OSS ── custom React panel + standard panels
+```
+
+Grafana PostgreSQL’e yalnızca `grafana_reader` rolüyle bağlanır. Collector bağlantısı ayrı veritabanı kullanıcısıdır. Token’lar collector container ortam değişkenlerinde tutulur; dashboard JSON, query ve URL’lere eklenmez. PostgreSQL ve Grafana portları loopback’e bağlanır.
+
+## Alternatifler
+
+| Alternatif | Artı | Eksi | Bakım / gizlilik |
+|---|---|---|---|
+| SQLite + yerel dosya | Kurulum kolay; tek dosya | Grafana bağlantısı ve eşzamanlı yazma daha fazla ek iş | Düşük bakım; dosya yedeği kolay ama yanlışlıkla kopyalanabilir |
+| PostgreSQL + collector + Grafana (seçildi) | SQL zaman bucket’ı ve join; idempotent import; Grafana Postgres datasource yerleşik | Docker ve DB yönetimi gerekiyor | Orta bakım; tüm veriler yerel named volume’da |
+| Yönetilen DB / bulut ingestion | Birden çok cihazdan erişim | Secret, ağ ve dağıtım yönetimi; kişisel veri dışarı çıkar | Daha yüksek bakım ve gizlilik yüzeyi |
+
+MVP kişisel ve küçük ölçekli olduğundan lokal PostgreSQL seçildi. TimescaleDB, Superset ve ayrı veri lake’i şu aşamada gerekli değil.
+
+## Collector davranışı
+
+- Her adapter bağımsız ve idempotenttir; `(dataset_kind, source, source_record_id)` primary key ile upsert yapar.
+- HTTP client timeout kullanır; 429, rate limit, geçici ağ ve 5xx hatalarını sınırlı exponential backoff ile tekrar dener.
+- GitHub sayfalanır; Events API kapsam sınırı `source_status` tablosuna aktarılır.
+- ICS recurrence ve exception tarihleri normalizasyonda genişletilir.
+- AI/screen CSV importer yalnızca izinli alanları seçer. Bilinmeyen sütunlar veritabanına yazılmaz.
+- Hava durumunda lokasyon ve geçerlilik aralıkları ayrıca tutulabilir; her hava verisi `historical_reanalysis` veya `forecast` olarak etiketlenir.
+
+## Günlük yenileme
+
+Dashboard sorguları beş dakikada bir yenilenir. Harici kaynak yenilemesi `make daily-refresh` ile elle çalıştırılabilir; `make install-daily-refresh` macOS LaunchAgent’ını her gün 07:00 yerel saatte çalışacak şekilde kurar. Görev kullanıcı oturumu ve Docker Desktop açıkken GitHub/hava/Spotify kaynaklarını yeniler, Mac güç durumu kayıtlarını yerel makineden içeri alır.

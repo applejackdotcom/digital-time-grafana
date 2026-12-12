@@ -1,0 +1,23 @@
+{
+  "name": "digital-time-panel",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rollup --config",
+    "dev": "rollup --config --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@grafana/data": "13.3.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "16.0.1",
+    "@types/react": "19.2.18",
+    "rollup": "^4.50.0",
+    "rollup-plugin-esbuild": "6.2.1",
+    "typescript": "^5.9.3"
+  }
+}
