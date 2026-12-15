@@ -5,12 +5,15 @@ END_DATE ?= $(shell date +%F)
 
 install-plugin:
 	cd plugin && npm install
+	cd datasource && npm install
 
 build-plugin:
 	cd plugin && npm run build
+	cd datasource && npm run build
 
 typecheck-plugin:
 	cd plugin && npm run typecheck
+	cd datasource && npm run typecheck
 
 up: build-plugin
 	docker compose up -d

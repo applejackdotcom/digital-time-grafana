@@ -1,5 +1,6 @@
 import React from 'react';
-import { dailyMood, MOOD_LABELS, moodLabel, type MoodEntry } from './studio';
+import { dailyMood, mergeMood, MOOD_LABELS, moodLabel, type MoodEntry } from './studio';
+import type { LiveState } from './useLiveMood';
 
 const NEON = '#F58CC6';
 // Grey → pink: 1 Berbat is a cool grey, 5 Süper a bright pink. Means between steps are blended.
@@ -39,13 +40,13 @@ export const MoodTile: React.FC<{
   apiUrl: string;
   datasetKind: string;
   wide: boolean;
-}> = ({ entries, days, timeZone, apiUrl, datasetKind, wide }) => {
+  live?: LiveState;
+}> = ({ entries, days, timeZone, apiUrl, datasetKind, wide, live = 'off' }) => {
   const [added, setAdded] = React.useState<MoodEntry[]>([]);
   const [status, setStatus] = React.useState<Status>({ kind: 'idle' });
 
   // Entries that reached the query after a refresh replace the optimistic ones.
-  const latestQueried = entries.reduce((max, entry) => Math.max(max, entry.time.getTime()), 0);
-  const all = [...entries, ...added.filter((entry) => entry.time.getTime() > latestQueried)];
+  const all = mergeMood(entries, added);
   const week = dailyMood(all, days, timeZone);
   const today = week[week.length - 1];
   const known = week.filter((day) => day.mean !== null);
@@ -90,7 +91,12 @@ export const MoodTile: React.FC<{
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <div className="dtp-label" style={{ fontSize: 11, color: NEON }}>Duygu · 1–5</div>
+          <div className="dtp-label" style={{ fontSize: 11, color: NEON }}>
+            Duygu · 1–5
+            <span data-testid="dtp-live" style={{ marginLeft: 8, color: live === 'live' ? NEON : '#8D9695' }}>
+              {live === 'live' ? '● canlı' : live === 'off' ? '' : '○ bağlanıyor'}
+            </span>
+          </div>
           <div style={{ fontSize: wide ? 30 : 24, fontWeight: 500, letterSpacing: '-.02em', marginTop: 2 }}>Bugün nasılsın?</div>
         </div>
         <div className="dtp-label" role="status" style={{ fontSize: 11, color: status.kind === 'error' ? '#F2B8B8' : '#B9C0BF' }}>

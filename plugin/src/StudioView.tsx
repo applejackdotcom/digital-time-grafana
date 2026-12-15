@@ -3,6 +3,9 @@ import type { Field } from '@grafana/data';
 import { buildHeatmap } from './heatmap';
 import { IsoWeek, KIND_STYLE } from './IsoWeek';
 import { MoodTile } from './MoodTile';
+import { AiSummary } from './AiSummary';
+import { buildFacts } from './insights';
+import { useLiveMood } from './useLiveMood';
 import {
   busiestHour,
   clockDistance,
@@ -17,6 +20,7 @@ import {
   type HourRow,
   type MoodEntry,
   type SessionKind,
+  mergeMood,
 } from './studio';
 
 const TZ = 'Europe/Istanbul';
@@ -156,6 +160,8 @@ export const StudioView: React.FC<{
   mood?: { entries: MoodEntry[]; apiUrl: string; datasetKind: string } | null;
 }> = ({ fields, timeField, developer, width, height, from, to, mood }) => {
   const rows = React.useMemo(() => toRows(fields, timeField), [fields, timeField]);
+  const live = useLiveMood(mood?.apiUrl ?? null, mood?.datasetKind ?? 'personal');
+  const moodEntries = React.useMemo(() => mergeMood(mood?.entries ?? [], live.entries), [mood, live.entries]);
   const allDays = React.useMemo(() => buildHeatmap([], from, to, TZ).days.map((day) => day.date), [from, to]);
   const weekDays = allDays.slice(-7);
   const rangeHours = Math.max(1, (to.getTime() - from.getTime()) / 3_600_000);
@@ -193,6 +199,7 @@ export const StudioView: React.FC<{
     screen_seconds: { name: 'ekran süresi', unit: 'dk/sa', scale: 1 / 60, digits: 1 },
   };
 
+  const facts = React.useMemo(() => buildFacts(rows, moodEntries, allDays, TZ), [rows, moodEntries, allDays]);
   const wide = width >= 1000;
   const columns = wide ? 'minmax(0,1.05fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr)' : 'minmax(0,1fr) minmax(0,1fr)';
   const big = (size: number) => ({ fontSize: wide ? size : size * 0.75 });
@@ -213,7 +220,7 @@ export const StudioView: React.FC<{
       </header>
 
       <div style={{ display: 'grid', gridTemplateColumns: columns, gridAutoRows: 'minmax(150px,auto)' }}>
-        {mood && <MoodTile entries={mood.entries} days={weekDays} timeZone={TZ} apiUrl={mood.apiUrl} datasetKind={mood.datasetKind} wide={wide} />}
+        {mood && <MoodTile entries={moodEntries} live={live.state} days={weekDays} timeZone={TZ} apiUrl={mood.apiUrl} datasetKind={mood.datasetKind} wide={wide} />}
         <section className="dtp-tile" style={{ background: PALETTE.yanagi, gridRow: wide ? 'span 2' : 'auto', gridColumn: wide ? 'auto' : 'span 2', minHeight: wide ? 320 : 240 }}>
           <Label color="#3E4A36">{`${hero.label} · ortalama`}</Label>
           {heroMean === null ? (
@@ -390,6 +397,7 @@ export const StudioView: React.FC<{
             );
           })()
         )}
+        <AiSummary facts={facts} wide={wide} />
       </div>
 
       <footer style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid #CFCFCA', marginTop: 18, paddingTop: 10 }}>

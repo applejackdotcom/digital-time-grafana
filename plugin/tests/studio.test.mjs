@@ -122,3 +122,12 @@ test('moodLabel rounds a mean to the nearest word', () => {
   assert.equal(moodLabel(4.5), 'Süper');
   assert.equal(moodLabel(1), 'Berbat');
 });
+
+test('mergeMood keeps queried rows, adds only newer extras, and drops repeats', async () => {
+  const { mergeMood } = await import('../src/studio.ts');
+  const t = (iso) => new Date(iso);
+  const queried = [{ time: t('2026-12-14T10:00:00Z'), score: 3 }];
+  const pushed = { time: t('2026-12-14T12:00:00Z'), score: 5 };
+  const merged = mergeMood(queried, [pushed, { time: t('2026-12-14T09:00:00Z'), score: 1 }], [pushed]);
+  assert.deepEqual(merged.map((e) => e.score), [3, 5]);
+});

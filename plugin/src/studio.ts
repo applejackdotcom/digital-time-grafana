@@ -281,3 +281,21 @@ export function dailyMood(entries: MoodEntry[], days: string[], timeZone: string
 export function moodLabel(mean: number): string {
   return MOOD_LABELS[Math.min(5, Math.max(1, Math.round(mean)))];
 }
+
+/**
+ * Queried entries plus ones that arrived later (live socket, button presses).
+ * Extras at or before the newest queried entry are already in the query; repeats are dropped.
+ */
+export function mergeMood(queried: MoodEntry[], ...extra: MoodEntry[][]): MoodEntry[] {
+  const latest = queried.reduce((max, entry) => Math.max(max, entry.time.getTime()), 0);
+  const seen = new Set(queried.map((entry) => `${entry.time.getTime()}:${entry.score}`));
+  const out = queried.slice();
+  for (const entry of extra.flat()) {
+    const id = `${entry.time.getTime()}:${entry.score}`;
+    if (entry.time.getTime() > latest && !seen.has(id)) {
+      seen.add(id);
+      out.push(entry);
+    }
+  }
+  return out;
+}
