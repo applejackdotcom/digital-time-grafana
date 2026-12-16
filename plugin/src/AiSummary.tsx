@@ -1,5 +1,4 @@
 import React from 'react';
-import Anthropic from '@anthropic-ai/sdk';
 import { groundingCheck, offlineSummary, type Fact, type Grounding } from './insights';
 
 const KEY_STORE = 'digital-time-panel.anthropic-key';
@@ -23,13 +22,49 @@ function readKey(): string {
   }
 }
 
-function describeError(error: unknown): string {
-  if (error instanceof Anthropic.AuthenticationError) return 'API anahtarı geçersiz.';
-  if (error instanceof Anthropic.PermissionDeniedError) return 'Bu anahtarın bu modele izni yok.';
-  if (error instanceof Anthropic.RateLimitError) return 'Hız sınırına takıldı; biraz sonra dene.';
-  if (error instanceof Anthropic.APIConnectionError) return 'Claude API’ye bağlanılamadı (ağ?).';
-  if (error instanceof Anthropic.APIError) return `Claude API hatası (${error.status ?? '?'}).`;
-  return 'Özet alınamadı.';
+const BASE_STORE = 'digital-time-panel.anthropic-base';
+
+function apiBase(): string {
+  try {
+    return (window.localStorage.getItem(BASE_STORE) || 'https://api.anthropic.com').replace(/\/+$/, '');
+  } catch {
+    return 'https://api.anthropic.com';
+  }
+}
+
+function describeStatus(status: number): string {
+  if (status === 401) return 'API anahtarı geçersiz.';
+  if (status === 403) return 'Bu anahtarın bu modele izni yok.';
+  if (status === 429) return 'Hız sınırına takıldı; biraz sonra dene.';
+  return `Claude API hatası (${status}).`;
+}
+
+/** Direct browser call to the Messages API; the key never leaves this browser except to api.anthropic.com. */
+async function askClaude(key: string, facts: Fact[]): Promise<{ text: string; refused: boolean }> {
+  const response = await fetch(`${apiBase()}/v1/messages`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 1000,
+      system: SYSTEM,
+      messages: [{ role: 'user', content: `Olgular:\n${facts.map((f) => `- ${f.text}`).join('\n')}` }],
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(describeStatus(response.status));
+  }
+  const body = (await response.json()) as { stop_reason?: string; content?: Array<{ type: string; text?: string }> };
+  const text = (body.content ?? [])
+    .map((block) => (block.type === 'text' ? block.text ?? '' : ''))
+    .join('')
+    .trim();
+  return { text, refused: body.stop_reason === 'refusal' };
 }
 
 type State =
@@ -65,27 +100,14 @@ export const AiSummary: React.FC<{ facts: Fact[]; wide: boolean }> = ({ facts, w
     if (!key) return offline();
     setState({ kind: 'loading' });
     try {
-      const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
-      const response = await client.beta.messages.create({
-        model: MODEL,
-        max_tokens: 2000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        output_config: { effort: 'low' },
-        system: SYSTEM,
-        messages: [{ role: 'user', content: `Olgular:\n${facts.map((f) => `- ${f.text}`).join('\n')}` }],
-      });
-      if (response.stop_reason === 'refusal') {
+      const { text, refused } = await askClaude(key, facts);
+      if (refused || text === '') {
         setState({ kind: 'error', text: 'Model bu isteği yanıtlamadı; çevrimdışı özeti kullan.' });
         return;
       }
-      const text = response.content
-        .map((block) => (block.type === 'text' ? block.text : ''))
-        .join('')
-        .trim();
       setState({ kind: 'done', text, grounding: groundingCheck(text, facts), ai: true });
     } catch (error) {
-      setState({ kind: 'error', text: describeError(error) });
+      setState({ kind: 'error', text: error instanceof TypeError ? 'Claude API’ye bağlanılamadı (ağ?).' : error instanceof Error ? error.message : 'Özet alınamadı.' });
     }
   };
 
